@@ -249,3 +249,8 @@ versions to it. Consumers pin every fork by exact revision.
   only left that wrapper and ran the rest of the enclosing loop body. The enclosing loop now
   labels itself `skipcontinue@` (or keeps its Swift label) and those continues name it.
   Generated Kotlin changes only for loops holding such a continue.
+
+## 1.9.20-vds.1 (RNABrowser-bha1)
+
+- Upstream skipstone 1.9.20 merged (not rebased) into the VDS line; no new fork patches. Adds the
+  upstream stale-output canonical-path fix. Generated Kotlin from the fork patches is unchanged.
