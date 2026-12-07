@@ -1,5 +1,3 @@
-// Copyright (c) 2026 Vindhya Data Science
-// SPDX-License-Identifier: AGPL-3.0-only
 import XCTest
 @testable import SkipSyntax
 

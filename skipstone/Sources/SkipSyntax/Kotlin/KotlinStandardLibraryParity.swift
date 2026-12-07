@@ -1,6 +1,3 @@
-// Copyright (c) 2026 Vindhya Data Science
-// Licensed under the GNU Affero General Public License v3.0
-// SPDX-License-Identifier: AGPL-3.0-only
 import Foundation
 
 /// An optional receiver for an ordinary member-access AST node. The child is

@@ -4,17 +4,14 @@ from pathlib import Path
 import argparse, hashlib, json, os, re, stat, struct, subprocess, tempfile, zipfile
 
 ARCHES = {'x86_64': 62, 'aarch64': 183}
-# The compiler is the skipstone/ sub-folder of the skip repository. The VDS patches are
-# AGPL-3.0-only (skipstone/LICENSE-VDS-AGPL.txt, shipped as LICENSE.txt); upstream Skip is
-# Apache-2.0 with its Runtime Library Exception (the repository's LICENSE.txt, shipped as
-# LICENSE-APACHE.txt).
-LICENSE_SHA256 = 'a3bad629f67f442b23b5224419e49edafc32e6b9c876b89464f7aafe6091ccde'
-APACHE_LICENSE_SHA256 = '167beb36f181bd163c93c6feb45c68e5f9462fe1af55b278f7bfd1df20e673a3'
-LICENSE_FILE = 'LICENSE-VDS-AGPL.txt'
+# The compiler is the skipstone/ sub-folder of the skip repository. Upstream Skip and the VDS
+# patches are both Apache-2.0 with the Runtime Library Exception: the repository's LICENSE.txt,
+# shipped unchanged as LICENSE.txt.
+LICENSE_SHA256 = '167beb36f181bd163c93c6feb45c68e5f9462fe1af55b278f7bfd1df20e673a3'
 COMPILER_FOLDER = 'skipstone'
 SOURCE_REPOSITORY = 'https://github.com/vindhyadatascience/skip'
 UPSTREAM_REPOSITORY = 'https://github.com/skiptools/skip'
-METADATA = ['LICENSE.txt', 'LICENSE-APACHE.txt', 'SOURCE.txt']
+METADATA = ['LICENSE.txt', 'SOURCE.txt']
 def sha(data): return hashlib.sha256(data).hexdigest()
 def load(path): return json.loads(Path(path).read_text())
 def run(command, cwd=None):
@@ -35,15 +32,12 @@ def source_record(source, version):
         f'Corresponding source: {SOURCE_REPOSITORY}/tree/{source}/{COMPILER_FOLDER}\n'
         f'Source repository: {SOURCE_REPOSITORY}.git\n'
         f'Upstream repository: {UPSTREAM_REPOSITORY}.git\n'
-        'License: AGPL-3.0-only (LICENSE.txt) for this build, which carries VDS patches; '
-        'upstream Skip is Apache-2.0 with the Runtime Library Exception (LICENSE-APACHE.txt)\n').encode('utf-8')
+        'License: Apache-2.0 with the Runtime Library Exception (LICENSE.txt)\n').encode('utf-8')
 
 def metadata_files(root, source, version):
-    license_bytes = (Path(root)/LICENSE_FILE).read_bytes()
-    require(sha(license_bytes) == LICENSE_SHA256, 'Compiler '+LICENSE_FILE+' differs from unchanged AGPL license')
-    apache_bytes = (Path(root).parent/'LICENSE.txt').read_bytes()
-    require(sha(apache_bytes) == APACHE_LICENSE_SHA256, 'Repository LICENSE.txt differs from the reviewed upstream Apache license')
-    return license_bytes, apache_bytes, source_record(source, version)
+    license_bytes = (Path(root).parent/'LICENSE.txt').read_bytes()
+    require(sha(license_bytes) == LICENSE_SHA256, 'Repository LICENSE.txt differs from the unchanged upstream license')
+    return license_bytes, source_record(source, version)
 
 def clean_source(root, version):
     root = Path(root).resolve()
@@ -55,9 +49,8 @@ def clean_source(root, version):
     text = (root/'Sources/SkipSyntax/Version.swift').read_text()
     require(re.findall(r'public let skipVersion = "([^"]+)"', text) == [version], 'Embedded source version mismatch')
     require(run(['git','show',source+':'+COMPILER_FOLDER+'/Sources/SkipSyntax/Version.swift'],root) == text, 'Version differs from committed source')
-    license_bytes, apache_bytes, _ = metadata_files(root, source, version)
-    require(run(['git','show',source+':'+COMPILER_FOLDER+'/'+LICENSE_FILE],root).encode('utf-8') == license_bytes, 'License differs from committed source')
-    require(run(['git','show',source+':LICENSE.txt'],root).encode('utf-8') == apache_bytes, 'Apache license differs from committed source')
+    license_bytes, _ = metadata_files(root, source, version)
+    require(run(['git','show',source+':LICENSE.txt'],root).encode('utf-8') == license_bytes, 'License differs from committed source')
     return source
 
 def stamp(root, output, source, version):
@@ -91,7 +84,6 @@ def check_archive(path, arches, version, source, platform='linux'):
         license_bytes = archive.read('skip.artifactbundle/LICENSE.txt')
         record_bytes = archive.read('skip.artifactbundle/SOURCE.txt')
         require(sha(license_bytes) == LICENSE_SHA256, 'Artifact LICENSE.txt mismatch')
-        require(sha(archive.read('skip.artifactbundle/LICENSE-APACHE.txt')) == APACHE_LICENSE_SHA256, 'Artifact LICENSE-APACHE.txt mismatch')
         require(record_bytes == source_record(source, version), 'Artifact SOURCE.txt identity mismatch')
         binaries = {}
         for arch, variant in zip(sorted(arches), variants):
@@ -162,7 +154,7 @@ public func grouped() { let groups: [Int: [Int]] = Dictionary<Int, [Int]>(groupi
 
 def combine(inputs, output, source, version):
     require(not output.exists(), 'Combined output already exists')
-    payloads = {}; receipts = []; bundles = {}
+    payloads = {}; receipts = []
     for path in sorted(inputs.glob('*/receipt.json')):
         data = load(path); arch = data['arch']
         require(arch in ARCHES and arch not in payloads, 'Missing/duplicate native architecture')
@@ -173,7 +165,7 @@ def combine(inputs, output, source, version):
         binary, launcher, license_bytes, record_bytes = check_bundle(bundle,arch,version,source)
         require(sha(binary) == data['binary_sha256'] and sha(launcher) == data['launcher_sha256'], 'Native receipt identity mismatch')
         require(sha(license_bytes) == data['license_sha256'] and sha(record_bytes) == data['source_record_sha256'], 'Native license/source receipt mismatch')
-        payloads[arch]=(binary,launcher,license_bytes,record_bytes); receipts.append(data); bundles[arch]=bundle
+        payloads[arch]=(binary,launcher,license_bytes,record_bytes); receipts.append(data)
     require(set(payloads)==set(ARCHES), 'Both native architecture receipts are required')
     for field in ['lock_sha256','submodules','workflow_sha','run_id','run_attempt']:
         require(receipts[0][field]==receipts[1][field], 'Inconsistent producer '+field)
@@ -184,13 +176,11 @@ def combine(inputs, output, source, version):
     info={'schemaVersion':'1.0','artifacts':{'skip':{'type':'executable','version':version,'variants':[{'path':f'{arch}-swift-linux-musl/skip','supportedTriples':[f'{arch}-unknown-linux-gnu']} for arch in sorted(ARCHES)]}}}
     entries={'skip.artifactbundle/bin/skip':payloads['x86_64'][1], 'skip.artifactbundle/info.json':json.dumps(info,indent=2).encode()+b'\n',
         'skip.artifactbundle/LICENSE.txt':payloads['x86_64'][2], 'skip.artifactbundle/SOURCE.txt':payloads['x86_64'][3]}
-    with zipfile.ZipFile(bundles['x86_64']) as first:
-        entries['skip.artifactbundle/LICENSE-APACHE.txt'] = first.read('skip.artifactbundle/LICENSE-APACHE.txt')
     entries.update({f'skip.artifactbundle/{arch}-swift-linux-musl/skip':pair[0] for arch,pair in payloads.items()})
     with zipfile.ZipFile(bundle,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as archive:
         for name,data in sorted(entries.items()):
             item=zipfile.ZipInfo(name); item.compress_type=zipfile.ZIP_DEFLATED
-            item.external_attr=(stat.S_IFREG | (0o644 if name.endswith(('info.json','LICENSE.txt','LICENSE-APACHE.txt','SOURCE.txt')) else 0o755)) << 16
+            item.external_attr=(stat.S_IFREG | (0o644 if name.endswith(('info.json','LICENSE.txt','SOURCE.txt')) else 0o755)) << 16
             archive.writestr(item,data)
     check_archive(bundle, sorted(ARCHES), version, source)
     digest=sha(bundle.read_bytes())

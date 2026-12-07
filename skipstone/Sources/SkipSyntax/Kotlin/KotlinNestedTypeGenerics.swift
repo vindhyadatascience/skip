@@ -1,6 +1,3 @@
-// Copyright (c) 2026 Vindhya Data Science
-// SPDX-License-Identifier: AGPL-3.0-only
-
 /// One synchronous file translation owns this context and its lookup cache.
 /// Task-local scoping prevents concurrent transpilation files sharing mutable
 /// renderer state; the prepared global metadata is read-only during this scope.

@@ -1,6 +1,3 @@
-// Copyright (c) 2026 Vindhya Data Science
-// SPDX-License-Identifier: AGPL-3.0-only
-
 /// Only count/isEmpty may bypass a copying getter. No stored wrapper, element,
 /// iterator or callback escapes these generated primitive-returning accessors.
 enum KotlinCollectionScalarReads {

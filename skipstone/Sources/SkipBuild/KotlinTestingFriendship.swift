@@ -1,6 +1,3 @@
-// Copyright (c) 2026 Vindhya Data Science
-// Licensed under the GNU Affero General Public License v3.0
-// SPDX-License-Identifier: AGPL-3.0-only
 import Foundation
 
 /// Kotlin internal visibility is granted only to explicit, capable translated

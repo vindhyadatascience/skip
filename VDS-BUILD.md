@@ -6,12 +6,10 @@ repository, and this fork is the single home of our transpiler. The standalone
 [vindhyadatascience/skipstone](https://github.com/vindhyadatascience/skipstone) fork stops at
 `1.9.20-vds.1`; its whole history is merged into `skipstone/` here (see the 1.9.24 port below).
 
-Licensing: upstream Skip is Apache-2.0 with its Runtime Library Exception (`LICENSE.txt`).
-The VDS compiler patches are AGPL-3.0-only (their file headers, and
-`skipstone/LICENSE-VDS-AGPL.txt`), so a binary built from this fork is distributed under the
-AGPL: its bundle carries that text as `LICENSE.txt`, upstream's license as
-`LICENSE-APACHE.txt`, and `SOURCE.txt` naming the exact source commit. The release's tag in
-this repository is the corresponding source.
+Licensing: this fork, VDS patches included, is Apache-2.0 with the Runtime Library Exception,
+exactly as upstream (`LICENSE.txt`). Our patches follow whatever licence upstream uses; see
+"Relicensing" below. Each archive carries `LICENSE.txt` (that file, unchanged) and `SOURCE.txt`
+naming the exact source commit. The release's tag in this repository is the source.
 
 ## Branches and tags
 
@@ -60,7 +58,7 @@ shasum -a 256 .build/artifactbundle-macos/skip-macos.zip
 
 The output is `skipstone/.build/artifactbundle-macos/skip-macos.zip`: a universal
 (arm64 + x86_64) SwiftPM artifact bundle with upstream's layout and `info.json`, plus
-`LICENSE.txt`, `LICENSE-APACHE.txt` and `SOURCE.txt`. The script refuses a dirty checkout or a
+`LICENSE.txt` and `SOURCE.txt`. The script refuses a dirty checkout or a
 `SKIP_VERSION` that differs from the stamp, and `scripts/vds_linux_artifact.py verify-macos`
 checks the finished archive. `skip version` prints `Skip version <tag>`.
 
@@ -346,10 +344,9 @@ None.
 
 - The packaging verifier (`skipstone/scripts/vds_linux_artifact.py`) expects `skipstone/` inside
   this repository, names this repository in `SOURCE.txt` (`Corresponding source:
-  .../tree/<commit>/skipstone`), and adds `LICENSE-APACHE.txt` to the bundle beside the
-  unchanged AGPL `LICENSE.txt`. The native Linux workflow runs in `source/skipstone`.
-- New VDS files keep their AGPL headers. Upstream removed the old AGPL headers from its own
-  files when it relicensed.
+  .../tree/<commit>/skipstone`). The native Linux workflow runs in `source/skipstone`.
+- rc.1 still shipped the VDS patches as AGPL-3.0-only (AGPL `LICENSE.txt` plus upstream's
+  licence as `LICENSE-APACHE.txt`); rc.2 is Apache-2.0 only (see "Relicensing").
 
 ## 1.9.24-vds.0-rc.1 build and checks (2026-12-06)
 
@@ -376,3 +373,32 @@ emulation. The aarch64 binary ran natively in the container. Both archives pass
   All 79 generated `.kt` files (SkipLib, SkipLibTests, SkipUnit) are byte-identical between the two
   runs; `.skipcode.json` matches after swapping the checkout path, and only path-bearing
   `.sourcemap`/`.sourcehash` files differ.
+
+## Miscompile fix after rc.1 (RNABrowser-58ug)
+
+Upstream skip-foundation 1.5.0's Skip-only `httpURLResponse(from:with:)` returns
+`HTTPURLResponse(url:statusCode:httpVersion:headerFields:)` (a failable init) from a function
+returning `HTTPURLResponse`. rc.1 emitted `(try { HTTPURLResponse(...) } catch (_: NullReturnException)
+{ null })` there, and Kotlin rejected it ("Return type mismatch: expected 'HTTPURLResponse', actual
+'HTTPURLResponse?'", `URLSessionTask.kt:869`); stock 1.9.24 emits the plain constructor.
+
+Root cause, bisected with the real sources against SkipLib's exported symbols: `dcd8cafc` ("Fix Swift
+value semantics and view construction in the VDS compiler"). Upstream typed the `headerDictionary`
+argument, `Dictionary(response.headers.toMap(), nocopy: true)` (a Kotlin-only initializer), as
+`[Key: Value]`, which did not match `[String: String]?`, so the call went unmatched and took the
+expected type `HTTPURLResponse`. After `dcd8cafc` the argument is untyped, the failable init matches,
+and the call is typed `HTTPURLResponse?`. Upstream compiled the code only because it failed to match.
+
+Fix `44bd7cdb`: a constructor call typed `T?` where the context requires exactly the non-optional
+`T` is typed `T` and emitted as the plain constructor, like `T(...)!` (the Kotlin constructor throws
+on failure). Contexts that accept `T?` keep mapping failure to null. Regression test:
+`FailableInitializerReturnTests` (the two positive cases fail before, pass after; the optional-context
+control passes on both).
+
+## Relicensing (2026-12-06)
+
+VDS patches relicensed from AGPL-3.0-only to Apache-2.0 WITH the Runtime Library Exception,
+matching upstream from 1.9.21, by the copyright holder's decision on 2026-12-06. The AGPL file
+headers our commits added are removed (upstream files carry none), `skipstone/LICENSE-VDS-AGPL.txt`
+is deleted, and archives ship only upstream's `LICENSE.txt` (with its Runtime Library Exception)
+plus `SOURCE.txt`. The history sections above describe the licence in force when they were written.

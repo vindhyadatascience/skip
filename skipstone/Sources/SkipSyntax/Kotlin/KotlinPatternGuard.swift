@@ -1,6 +1,3 @@
-// Copyright (c) 2026 Vindhya Data Science
-// SPDX-License-Identifier: AGPL-3.0-only
-
 /// Evaluate a where clause after a successful pattern, with bindings scoped to
 /// the predicate. The selected body gets its own bindings through KotlinCase.
 final class KotlinPatternGuard: KotlinExpression {
