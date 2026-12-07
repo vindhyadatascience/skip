@@ -1,64 +1,86 @@
-# VDS build of skipstone
+# VDS build of Skip
 
-This is Vindhya Data Science's public fork of
-[skiptools/skipstone](https://github.com/skiptools/skipstone), the Skip transpiler.
-It is licensed under the GNU AGPL v3.0 (see `LICENSE.txt`), unchanged.
+This is Vindhya Data Science's public fork of [skiptools/skip](https://github.com/skiptools/skip).
+From upstream 1.9.21 the Skip transpiler (skipstone) is the `skipstone/` folder of this
+repository, and this fork is the single home of our transpiler. The standalone
+[vindhyadatascience/skipstone](https://github.com/vindhyadatascience/skipstone) fork stops at
+`1.9.20-vds.1`; its whole history is merged into `skipstone/` here (see the 1.9.24 port below).
 
-Binaries built from this fork are published as `skip-macos.zip` on this repository's
-GitHub releases. The release's tag in this repository is the corresponding source (AGPL).
+Licensing: upstream Skip is Apache-2.0 with its Runtime Library Exception (`LICENSE.txt`).
+The VDS compiler patches are AGPL-3.0-only (their file headers, and
+`skipstone/LICENSE-VDS-AGPL.txt`), so a binary built from this fork is distributed under the
+AGPL: its bundle carries that text as `LICENSE.txt`, upstream's license as
+`LICENSE-APACHE.txt`, and `SOURCE.txt` naming the exact source commit. The release's tag in
+this repository is the corresponding source.
 
 ## Branches and tags
 
-- `vds/<upstream>` (for example `vds/1.9.16`): our patches on top of the upstream
-  release tag `<upstream>`.
-- `<upstream>-vds.N`: a release of that branch. `-vds.0` is the unpatched upstream
-  source plus this file and a committed `Package.resolved`. From `-vds.1`,
-  `Sources/SkipSyntax/Version.swift` stamps `skipVersion` as `<upstream>-vds.N`, so
-  `skip version` identifies a VDS build.
-- We rebase onto a newer upstream tag only when we deliberately upgrade Skip.
-  We never open upstream PRs or issues.
+- `vds/<upstream>` (for example `vds/1.9.24`): our patches on top of the upstream release tag
+  `<upstream>`, brought in by merging, so every past patch stays reviewable.
+- `<upstream>-vds.N`: a release of that branch, a SemVer prerelease (never `+vds.N`: SwiftPM
+  ignores build metadata). `skipstone/Sources/SkipSyntax/Version.swift` (and
+  `Sources/SkipDrive/Version.swift`, kept in step as upstream's release script does) stamp
+  `skipVersion` as `<upstream>-vds.N`, so `skip version` identifies a VDS build.
+- `<upstream>-vds.0-rc.N`: a release candidate, published as a GitHub prerelease for the app gate.
+- We move to a newer upstream tag only when we deliberately upgrade Skip. We never open
+  upstream PRs or issues.
+- `Package.swift`'s `binaryTarget` points at this repository's own release assets. The commit
+  that does so comes after the release's source commit, because the checksum is only known
+  once the archive is built.
 
-## Toolchain (record of the builds that made 1.9.12-vds.* and 1.9.16-vds.1)
+## Toolchain
 
-| Item | Value |
-| --- | --- |
-| Host | macOS 27.0.1, Apple silicon |
-| Xcode | 27.1 (27A9275), `/Applications/Xcode.app` |
-| Swift | Apple Swift 6.4 (swiftlang-6.4.0.34.1) |
-| zip | Info-ZIP 3.0 (Apple build) |
+| Item | 1.9.12-vds.* to 1.9.20-vds.1 | 1.9.24-vds.1 |
+| --- | --- | --- |
+| Host | macOS 27.0.1, Apple silicon | macOS 27.2.1 (26B131), Apple silicon |
+| Xcode | 27.1 (27A9275) | 27.2 (27B52), `/Applications/Xcode.app` |
+| Swift | Apple Swift 6.4 (swiftlang-6.4.0.34.1) | Apple Swift 6.4.2 (swiftlang-6.4.2.1.9) |
+| zip | Info-ZIP 3.0 (Apple build) | Info-ZIP 3.0 (Apple build) |
 
-`Package.resolved` is committed (upstream ignores it), so the dependency versions
-are fixed: swift-syntax 602.0.0, swift-argument-parser 1.8.2,
-swift-tools-support-core 0.8.0, universal 5.3.0, ELFKit 0.2.1. Each was released
-before upstream's 1.9.12 release (2026-09-29); the same pins serve 1.9.16 (2026-10-13).
-The `skip` submodule is pinned as upstream has it at each tag: `c9cf31ac` (1.9.8) at 1.9.12, `a71b1480` (1.9.13+1) at 1.9.16.
+`skipstone/Package.resolved` is committed (upstream ignores it), so the dependency versions
+are fixed: swift-syntax 602.0.0, swift-argument-parser 1.8.2, swift-tools-support-core 0.8.0,
+universal 5.3.0, ELFKit 0.2.1. They still satisfy upstream 1.9.24's manifest. There is no
+`skip` submodule any more: `skipstone/Sources/SkipDriveExternal` is a symlink to this
+repository's `Sources/SkipDrive`.
 
 ## Build the macOS binary
 
 ```bash
-git clone https://github.com/vindhyadatascience/skipstone.git
+git clone https://github.com/vindhyadatascience/skip.git
+cd skip
+git checkout 1.9.24-vds.1            # or the vds tag you want
 cd skipstone
-git checkout 1.9.16-vds.1            # or the vds tag you want
-git submodule update --init          # SkipDriveExternal links into skip/
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 swift package resolve                # must not change Package.resolved
 git diff --exit-code Package.resolved
-SKIP_VERSION=1.9.16-vds.1 bash scripts/build_macos_plugin.sh   # info.json version; match the tag
+swift package clean                  # a stale build keeps old canImport(SkipDriveExternal) results
+SKIP_VERSION=1.9.24-vds.1 bash scripts/build_macos_plugin.sh   # must match the committed stamp
 shasum -a 256 .build/artifactbundle-macos/skip-macos.zip
 ```
 
-The output is `.build/artifactbundle-macos/skip-macos.zip`: a universal
-(arm64 + x86_64) SwiftPM artifact bundle with the same layout and `info.json` as
-upstream's `skip-macos.zip`. `skip version` prints `Skip version <tag>` (for example `1.9.16-vds.1`).
+The output is `skipstone/.build/artifactbundle-macos/skip-macos.zip`: a universal
+(arm64 + x86_64) SwiftPM artifact bundle with upstream's layout and `info.json`, plus
+`LICENSE.txt`, `LICENSE-APACHE.txt` and `SOURCE.txt`. The script refuses a dirty checkout or a
+`SKIP_VERSION` that differs from the stamp, and `scripts/vds_linux_artifact.py verify-macos`
+checks the finished archive. `skip version` prints `Skip version <tag>`.
 
-The zip is **not byte-identical** to upstream's and its SHA-256 changes from one
-build to the next: the linked binary embeds build paths, and the zip stores file
-timestamps. What we check instead is that the transpiled output is identical (next
-section). Whoever publishes a binary records its SHA-256 in the consumer's
-`binaryTarget` checksum, and every machine then downloads that one file.
+The zip is **not byte-identical** from one build to the next: the binary embeds build paths
+and the zip stores timestamps. Whoever publishes a binary records its SHA-256 in
+`Package.swift`'s `binaryTarget` checksum, and every machine then downloads that one file.
 
-The historical releases above contained only macOS artifacts. Linux releases use
-`scripts/build_linux_plugin.sh`, a matching Swift toolchain, and the static Linux SDK.
+## Build the Linux binary
+
+`skipstone/scripts/build_linux_plugin.sh` cross-compiles static musl binaries with the Swift
+static Linux SDK, exactly as upstream's release workflow does on macOS (it installs a
+swift.org toolchain and the matching static SDK with swiftly). Pass `--arch aarch64` and/or
+`--arch x86_64`. The `vds-linux-build.yml` workflow builds and tests each architecture natively
+on GitHub runners and combines the two receipts; a local single-architecture build must be
+labeled with the architecture it contains.
+
+# History from vindhyadatascience/skipstone
+
+The sections below were written in the standalone skipstone fork; paths in them are relative
+to that repository's root, which is now `skipstone/`.
 
 ## Check a build against stock Skip
 
@@ -254,3 +276,77 @@ versions to it. Consumers pin every fork by exact revision.
 
 - Upstream skipstone 1.9.20 merged (not rebased) into the VDS line; no new fork patches. Adds the
   upstream stale-output canonical-path fix. Generated Kotlin from the fork patches is unchanged.
+
+# 1.9.24-vds.1: port into the skip repository (RNABrowser-58ug)
+
+Upstream folded skipstone into skiptools/skip at 1.9.21 (`782cf4f3` "Merge skipstone history
+into the skipstone/ sub-folder", `970a4daf` "Build the skip tool from the skipstone/
+sub-folder"). Upstream rewrote skipstone's history under the `skipstone/` prefix and without
+the old `skip` submodule. Rewriting our skipstone fork the same way
+(`git filter-repo --invert-paths --path .gitmodules --path skip --to-subdirectory-filter skipstone`)
+reproduces upstream's commits exactly: upstream skipstone 1.9.20 (`aeaecbd4`) becomes
+upstream skip's `d0352e72`, so every VDS commit lands on upstream's own history and keeps
+its message, author and diff.
+
+`vds/1.9.24` starts at upstream tag `1.9.24` (`e668a11c`) and merges, in order:
+
+1. `origin/vds/1.9.20` of this repository (the 1.9.16 to 1.9.20 wrapper pin history and the
+   README section). `Package.swift` conflicted and took upstream 1.9.24; it is re-pinned to
+   our own release at the end of the branch.
+2. The rewritten `1.9.20-vds.1` of vindhyadatascience/skipstone (36 commits, 3 of them
+   merges). Two conflicts: `skipstone/Sources/SkipSyntax/Version.swift` took upstream
+   `1.9.24` (the VDS stamp is its own commit), and `vds-linux-build.yml`, which git moved to
+   `.github/workflows/` because upstream moved skipstone's workflows there.
+
+## Carried patches (all of them)
+
+Every VDS patch is carried; none is dropped. Upstream 1.9.21 to 1.9.24 changed no file our
+patches touch except for the removed license headers, `testArgumentsProviderName` (#765,
+parameterized Swift Testing) and `SkipstoneCommand.swift` package-root and symlink
+enumeration fixes; each of those merged without overlap. #768 and #769 change only the
+bridging visitors (`KotlinBridgeToKotlinVisitor`, `KotlinBridgeToSwiftVisitor`,
+`KotlinBridgeTransformer`), which no VDS patch touches, and #771 changes only
+`ExportCommand.swift`. Upstream PR #760 (open) would make the same `tasks.register` change as
+our `6de1185b`.
+
+| Commit | Patch | Why |
+| --- | --- | --- |
+| `c7c3c876`, `824fb4d1` | Build recipe and pinned `Package.resolved` | reproducible builds |
+| `09537a37` | Stamp `skipVersion` | `skip version` identifies a VDS build |
+| `64e4af0f`, `0f500fbc` | VDS-BUILD.md 1.9.16 record | provenance |
+| `dcd8cafc` | Swift value semantics and view construction | GeneFox correctness on Android (1.9.19-vds.2) |
+| `38649f17` | Generic cast value copies; compiler source provenance (`SOURCE.txt`, licence in bundle) | correctness; AGPL source offer |
+| `8601b53d` | Swift 6.4 memberwise initializer access | Kotlin matched Swift access |
+| `dce9e8f3` | Unmatched dependency constructor typed as its type | wrong inferred types |
+| `5ac3b787` | Explicit constructor specialization keeps its type | same |
+| `13c84237` | Literal context, optional aliases, private modify accessors | vds.2 regressions |
+| `55f99cf0` | Nested empty literals; Swift Testing comments as text | same |
+| `543b205d` | AnyHashable boxing off | SkipLib keeps `AnyHashable` a typealias |
+| `c96c4e36` | `a...b` matches `ClosedRange` parameters | overload resolution |
+| `0a5fcdf9` | Memberwise Kotlin constructors public, as upstream | access regression |
+| `3af7a86a` | Record vds.3 | provenance |
+| `904ff0fe` | Lambda parameter types in Kotlin spelling | Kotlin compile failure |
+| `370101e5`, `7ea693aa`, `e8aaeee1`, `299c26e0` | Actor-match warning only for the awaited expression | spurious warnings (warning gate) |
+| `57d3df63` | Stamp vds.5 | provenance |
+| `5b16c131` | `Task {}` inherits `@MainActor` | Swift isolation semantics |
+| `b63cba11` | Stamp vds.6 | provenance |
+| `e6eb6274`, `cf42be10` | Task actor context through assignments, callbacks; stored initializers vs observers | same |
+| `a86c471f` | Stamp vds.7 | provenance |
+| `a8765607` | Sync MainActor callbacks stay plain in Sendable async closures | Swift semantics |
+| `6de1185b` | Generated Gradle files without Kotlin warnings | zero-warning policy |
+| `280e7456` | Stamp vds.8 | provenance |
+| `d167fb51` | `continue` inside a switch's break loop continues the enclosing loop | wrong control flow on Android |
+| `ddc65189`, `6abcb5fe` | Stamp vds.9; record 1.9.20-vds.1 | provenance |
+
+## Dropped patches
+
+None.
+
+## Port changes
+
+- The packaging verifier (`skipstone/scripts/vds_linux_artifact.py`) expects `skipstone/` inside
+  this repository, names this repository in `SOURCE.txt` (`Corresponding source:
+  .../tree/<commit>/skipstone`), and adds `LICENSE-APACHE.txt` to the bundle beside the
+  unchanged AGPL `LICENSE.txt`. The native Linux workflow runs in `source/skipstone`.
+- New VDS files keep their AGPL headers. Upstream removed the old AGPL headers from its own
+  files when it relicensed.
