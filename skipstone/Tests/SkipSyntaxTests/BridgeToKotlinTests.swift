@@ -3948,7 +3948,7 @@ final class BridgeToKotlinTests: XCTestCase {
         }
         public final class Sub2: Base {
         }
-        public var sub1 = Sub1()
+        public var sub1 = Sub1(i: 0, s: "")
         """, kotlin: """
         open class Sub1: skip.bridge.SwiftPeerBridged, skip.lib.SwiftProjecting {
             var Swift_peer: skip.bridge.SwiftObjectPointer = skip.bridge.SwiftObjectNil

@@ -3224,7 +3224,7 @@ final class BridgeToSwiftTests: XCTestCase {
         }
         public class Sub2: Base {
         }
-        public var sub1 = Sub1()
+        public var sub1 = Sub1(i: 0, s: "")
         #endif
         """, kotlin: """
         open class Base {
@@ -3267,7 +3267,7 @@ final class BridgeToSwiftTests: XCTestCase {
             open class CompanionClass: Base.CompanionClass() {
             }
         }
-        var sub1 = Sub1()
+        var sub1 = Sub1(i = 0, s = "")
         """, swiftBridgeSupport: """
         private let Java_SourceKt = try! JClass(name: "SourceKt")
         public class Sub1: BridgedFromKotlin {
