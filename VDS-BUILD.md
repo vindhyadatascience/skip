@@ -419,3 +419,7 @@ Checks:
 - skip-lib 1.4.4-vds.7 with this tool: build OK, 8 XCTest + 229 Swift Testing passed; all 77 generated SkipLib `.kt` files byte-identical to the 1.9.20-vds.1 tool's output.
 - skip-foundation fork `vds/1.5.0` (78815f9) with fork skip-lib `vds/1.4.5`: Gradle BUILD SUCCESSFUL, tests exit 0.
 - Upstream skip-foundation 1.5.0 with upstream skip-lib does not compile with this tool (`swiftEquatable` unresolved): expected, since the VDS transpiler targets the VDS skip-lib runtime. Use the forks together.
+
+## 1.9.24-vds.1 release (2026-12-07)
+
+GitHub release `1.9.24-vds.1` (prerelease until the GeneFox gate) holds the same two archives and checksums as rc.2; `Package.swift` points at it.
