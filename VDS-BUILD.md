@@ -402,3 +402,20 @@ matching upstream from 1.9.21, by the copyright holder's decision on 2026-12-06.
 headers our commits added are removed (upstream files carry none), `skipstone/LICENSE-VDS-AGPL.txt`
 is deleted, and archives ship only upstream's `LICENSE.txt` (with its Runtime Library Exception)
 plus `SOURCE.txt`. The history sections above describe the licence in force when they were written.
+
+## 1.9.24-vds.0-rc.2 build and checks (2026-12-06)
+
+Built from `9229783dadce401c946543f0d90cea716392b8bb` (miscompile fix 44bd7cdb + Apache-2.0 relicensing),
+Xcode 27.2 (27B52) / Swift 6.4.2. GitHub prerelease `1.9.24-vds.0-rc.2`; `Package.swift` points at it.
+
+| Asset | SHA-256 |
+|---|---|
+| `skip-macos.zip` (universal arm64 + x86_64) | `c250fc7b3557106ac010155c5985ba665c84fe7b8eb57ee25f5a49a951cd8ce8` |
+| `skip-linux.zip` (aarch64 + cross-built x86_64, static musl) | `c70940293f78d966a2b14e05ed892b5dd0e2e4da8425aaf6eae0294563b4edcd` |
+
+Checks:
+- `vds_linux_artifact.py verify-macos` and `verify-linux --arches aarch64,x86_64` (source 9229783d, version 1.9.24-vds.1): both pass.
+- Transpiler suite on 9229783d: SkipSyntaxTests 1050 executed, 30 skipped, 0 failures; SkipRunnerTests 2/0; SkipBuildTests 65/0.
+- skip-lib 1.4.4-vds.7 with this tool: build OK, 8 XCTest + 229 Swift Testing passed; all 77 generated SkipLib `.kt` files byte-identical to the 1.9.20-vds.1 tool's output.
+- skip-foundation fork `vds/1.5.0` (78815f9) with fork skip-lib `vds/1.4.5`: Gradle BUILD SUCCESSFUL, tests exit 0.
+- Upstream skip-foundation 1.5.0 with upstream skip-lib does not compile with this tool (`swiftEquatable` unresolved): expected, since the VDS transpiler targets the VDS skip-lib runtime. Use the forks together.
