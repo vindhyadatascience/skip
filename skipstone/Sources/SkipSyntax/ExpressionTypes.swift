@@ -881,6 +881,16 @@ final class FunctionCall: Expression, APICallExpression, MemberAccessExpression 
         } else {
             returnType = expecting
         }
+        // A failable initializer yields `T?`. Where the context requires a non-optional `T` (for
+        // example `return T(...)` from a function returning `T`), Swift would reject the code, but
+        // Skip-only sources rely on it, and upstream emitted a plain constructor call there whenever
+        // the initializer went unmatched. Treat it as the implicit force unwrap it stands for: the
+        // Kotlin constructor throws on failure, exactly as `T(...)!` is emitted. Optional contexts
+        // (`if let`, `??`, `T?` declarations, optional chaining) expect `T?` and are unaffected.
+        if isInit, returnType.isOptional, expecting != .none, !expecting.isOptional,
+           returnType.asOptional(false).asTypealiased(nil).withModuleName(nil) == expecting.asTypealiased(nil).withModuleName(nil) {
+            returnType = expecting
+        }
         return context
     }
 
