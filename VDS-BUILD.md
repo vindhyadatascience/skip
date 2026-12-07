@@ -350,3 +350,29 @@ None.
   unchanged AGPL `LICENSE.txt`. The native Linux workflow runs in `source/skipstone`.
 - New VDS files keep their AGPL headers. Upstream removed the old AGPL headers from its own
   files when it relicensed.
+
+## 1.9.24-vds.0-rc.1 build and checks (2026-12-06)
+
+Source `1501a9fadc94ae1930beee64d226899a022df0cf` (skipVersion `1.9.24-vds.1`), published as the
+GitHub prerelease `1.9.24-vds.0-rc.1`; the next commit points `Package.swift` at it.
+
+| Archive | SHA-256 | Built |
+| --- | --- | --- |
+| `skip-macos.zip` | `63fde680c59b45be68c50b4a34a5505cad0e54a8c4bc2e1a8e78ced6be7e0cd7` | universal arm64 + x86_64; Xcode 27.2, Swift 6.4.2; `build_macos_plugin.sh` after `swift package clean` |
+| `skip-linux.zip` | `63c7ae51b5bfa0f54d08eebbeaf06ddeed4a65229b6ae45ee4c2842239bf4641` | static musl aarch64 + x86_64; `swift:6.4-noble` arm64 container (Swift 6.4.2), static SDK `swift-6.4.2-RELEASE_static-linux-0.1.0` (archive SHA-256 `3786b179…4dc5a`), `USE_SWIFTLY=0 build_linux_plugin.sh --arch aarch64 --arch x86_64` |
+
+The x86_64 Linux binary is cross-built; it was only run (`skip version`) under OrbStack's amd64
+emulation. The aarch64 binary ran natively in the container. Both archives pass
+`vds_linux_artifact.py verify-macos` / `verify-linux`, and `Package.resolved` did not change.
+
+- Compiler suite, macOS, `swift test --force-resolved-versions` in `skipstone/`:
+  SkipSyntaxTests 1047 tests, 30 skipped, 0 failures; SkipBuildTests 65, 0 failures;
+  SkipRunnerTests 2, 0 failures. Packaging tests: 21, OK.
+- skip-lib `1.4.4-vds.7` (`c82bed0d`) end to end, once with the 1.9.20-vds.1 tool and once with
+  the downloaded `skip-macos.zip` from this prerelease (`swift package edit skip` onto this
+  repository at `2e3f8365` and at the re-pinned commit; skip-unit resolved upstream 1.8.2 in both):
+  `swift build` passed; `swift test` passed with XCTest 8 tests (XCSkipTests included, 245 JUnit
+  tests passed on the JVM) and Swift Testing 229 tests in 31 suites, identically for both tools.
+  All 79 generated `.kt` files (SkipLib, SkipLibTests, SkipUnit) are byte-identical between the two
+  runs; `.skipcode.json` matches after swapping the checkout path, and only path-bearing
+  `.sourcemap`/`.sourcehash` files differ.
