@@ -6,7 +6,8 @@ a=importlib.util.module_from_spec(spec);spec.loader.exec_module(a)
 class LinuxArtifactTests(unittest.TestCase):
     source='a'*40
     version='1.9.19-vds.2'
-    license_bytes=(Path(__file__).parents[2]/'LICENSE.txt').read_bytes()
+    license_bytes=(Path(__file__).parents[2]/'LICENSE-VDS-AGPL.txt').read_bytes()
+    apache_bytes=(Path(__file__).parents[3]/'LICENSE.txt').read_bytes()
     def test_pinned_submodule_status_preserves_the_first_entry_prefix(self):
         line=' '+('b'*40)+' skip (1.9.19)'
         self.assertEqual(a.pinned_submodules(line+'\n'),[line])
@@ -22,7 +23,7 @@ class LinuxArtifactTests(unittest.TestCase):
         bundle=folder/'skip-linux.zip'
         with zipfile.ZipFile(bundle,'w') as z:
             z.writestr('skip.artifactbundle/info.json',json.dumps(info));z.writestr('skip.artifactbundle/bin/skip',launcher);z.writestr(f'skip.artifactbundle/{arch}-swift-linux-musl/skip',binary)
-            z.writestr('skip.artifactbundle/LICENSE.txt',self.license_bytes);z.writestr('skip.artifactbundle/SOURCE.txt',a.source_record(self.source,self.version))
+            z.writestr('skip.artifactbundle/LICENSE.txt',self.license_bytes);z.writestr('skip.artifactbundle/LICENSE-APACHE.txt',self.apache_bytes);z.writestr('skip.artifactbundle/SOURCE.txt',a.source_record(self.source,self.version))
         record={'arch':arch,'source_sha':self.source,'version':self.version,'full_tests_passed':True,'static_binary_smoke_passed':True,'bundle_sha256':a.sha(bundle.read_bytes()),'binary_sha256':a.sha(binary),'launcher_sha256':a.sha(launcher),'license_sha256':a.sha(self.license_bytes),'source_record_sha256':a.sha(a.source_record(self.source,self.version)),'lock_sha256':'lock','submodules':[' '+('b'*40)+' skip'],'workflow_sha':'workflow','run_id':'run','run_attempt':'1'}
         (folder/'receipt.json').write_text(json.dumps(record));return folder
     def inputs(self,base):
@@ -34,8 +35,9 @@ class LinuxArtifactTests(unittest.TestCase):
             with zipfile.ZipFile(out/'skip-linux.zip') as z:
                 self.assertEqual(len(json.loads(z.read('skip.artifactbundle/info.json'))['artifacts']['skip']['variants']),2)
                 for arch in a.ARCHES:self.assertEqual(z.getinfo(f'skip.artifactbundle/{arch}-swift-linux-musl/skip').external_attr>>16 & 0o777,0o755)
-                for name in ['LICENSE.txt','SOURCE.txt']:self.assertEqual(z.getinfo('skip.artifactbundle/'+name).external_attr>>16 & 0o777,0o644)
+                for name in a.METADATA:self.assertEqual(z.getinfo('skip.artifactbundle/'+name).external_attr>>16 & 0o777,0o644)
                 self.assertEqual(z.read('skip.artifactbundle/LICENSE.txt'),self.license_bytes)
+                self.assertEqual(z.read('skip.artifactbundle/LICENSE-APACHE.txt'),self.apache_bytes)
                 self.assertEqual(z.read('skip.artifactbundle/SOURCE.txt'),a.source_record(self.source,self.version))
     def test_refuses_one_arch_or_reused_output(self):
         with tempfile.TemporaryDirectory() as d:
@@ -64,7 +66,7 @@ class LinuxArtifactTests(unittest.TestCase):
             for n,b in entries.items():z.writestr(n,b)
 
     def test_refuses_missing_or_changed_license_and_source_even_with_recomputed_receipt(self):
-        for name,content in [('LICENSE.txt',None),('LICENSE.txt',b'wrong license'),('SOURCE.txt',None),('SOURCE.txt',a.source_record('b'*40,self.version)),('SOURCE.txt',a.source_record(self.source,'1.9.19-vds.1'))]:
+        for name,content in [('LICENSE.txt',None),('LICENSE.txt',b'wrong license'),('LICENSE-APACHE.txt',None),('LICENSE-APACHE.txt',b'wrong license'),('SOURCE.txt',None),('SOURCE.txt',a.source_record('b'*40,self.version)),('SOURCE.txt',a.source_record(self.source,'1.9.19-vds.1'))]:
             with self.subTest(name=name,content=content),tempfile.TemporaryDirectory() as d:
                 p=Path(d);self.inputs(p);f=p/'aarch64/skip-linux.zip'
                 def change(entries):
@@ -105,7 +107,7 @@ class LinuxArtifactTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             f=Path(d)/'skip-macos.zip';info={'artifacts':{'skip':{'version':self.version,'variants':[{'path':'macos/skip','supportedTriples':['x86_64-apple-macosx','arm64-apple-macosx']}]}}}
             with zipfile.ZipFile(f,'w') as z:
-                for n,b in {'info.json':json.dumps(info).encode(),'macos/skip':b'fixture Mach-O, not executed','bin/skip':b'launcher','LICENSE.txt':self.license_bytes,'SOURCE.txt':a.source_record(self.source,self.version)}.items():z.writestr('skip.artifactbundle/'+n,b)
+                for n,b in {'info.json':json.dumps(info).encode(),'macos/skip':b'fixture Mach-O, not executed','bin/skip':b'launcher','LICENSE.txt':self.license_bytes,'LICENSE-APACHE.txt':self.apache_bytes,'SOURCE.txt':a.source_record(self.source,self.version)}.items():z.writestr('skip.artifactbundle/'+n,b)
             a.check_archive(f,['macos'],self.version,self.source,'macos')
             self.rewrite(f,lambda e:e.update({'skip.artifactbundle/SOURCE.txt':b'wrong'}))
             with self.assertRaisesRegex(RuntimeError,'SOURCE'):a.check_archive(f,['macos'],self.version,self.source,'macos')
@@ -121,28 +123,31 @@ class LinuxArtifactTests(unittest.TestCase):
     def clean_fixture(self,root,status=''):
         version_text='public let skipVersion = "'+self.version+'"\n'
         path=root/'Sources/SkipSyntax/Version.swift';path.parent.mkdir(parents=True,exist_ok=True);path.write_text(version_text)
-        (root/'LICENSE.txt').write_bytes(self.license_bytes)
+        (root/'LICENSE-VDS-AGPL.txt').write_bytes(self.license_bytes)
+        (root.parent/'LICENSE.txt').write_bytes(self.apache_bytes)
         def command(cmd,cwd=None):
-            if cmd==['git','rev-parse','--show-toplevel']:return str(root)+'\n'
+            if cmd==['git','rev-parse','--show-toplevel']:return str(root.parent)+'\n'
             if cmd==['git','rev-parse','HEAD']:return self.source+'\n'
             if cmd[:3]==['git','status','--porcelain']:return status
             if cmd==['git','submodule','status','--recursive']:return ''
-            if cmd==['git','show',self.source+':Sources/SkipSyntax/Version.swift']:return version_text
-            if cmd==['git','show',self.source+':LICENSE.txt']:return self.license_bytes.decode()
+            if cmd==['git','show',self.source+':skipstone/Sources/SkipSyntax/Version.swift']:return version_text
+            if cmd==['git','show',self.source+':skipstone/LICENSE-VDS-AGPL.txt']:return self.license_bytes.decode()
+            if cmd==['git','show',self.source+':LICENSE.txt']:return self.apache_bytes.decode()
             raise AssertionError(cmd)
         return command
 
     def test_stamp_uses_actual_clean_commit_and_exact_license_bytes(self):
         with tempfile.TemporaryDirectory() as d:
-            root=Path(d);command=self.clean_fixture(root);out=root/'.build/skip.artifactbundle';out.mkdir(parents=True)
+            root=Path(d)/'skipstone';command=self.clean_fixture(root);out=root/'.build/skip.artifactbundle';out.mkdir(parents=True)
             with mock.patch.object(a,'run',side_effect=command):a.stamp(root,out,self.source,self.version)
             self.assertEqual((out/'LICENSE.txt').read_bytes(),self.license_bytes)
+            self.assertEqual((out/'LICENSE-APACHE.txt').read_bytes(),self.apache_bytes)
             self.assertEqual((out/'SOURCE.txt').read_bytes(),a.source_record(self.source,self.version))
-            for name in ['LICENSE.txt','SOURCE.txt']:self.assertEqual((out/name).stat().st_mode & 0o777,0o644)
+            for name in a.METADATA:self.assertEqual((out/name).stat().st_mode & 0o777,0o644)
 
     def test_dirty_source_and_future_source_identity_refused_before_stamping(self):
         with tempfile.TemporaryDirectory() as d:
-            root=Path(d);command=self.clean_fixture(root,status=' M scripts/vds_linux_artifact.py\n');out=root/'.build/skip.artifactbundle';out.mkdir(parents=True)
+            root=Path(d)/'skipstone';command=self.clean_fixture(root,status=' M scripts/vds_linux_artifact.py\n');out=root/'.build/skip.artifactbundle';out.mkdir(parents=True)
             with mock.patch.object(a,'run',side_effect=command):
                 with self.assertRaisesRegex(RuntimeError,'clean and committed'):a.stamp(root,out,self.source,self.version)
             command=self.clean_fixture(root)
@@ -152,14 +157,14 @@ class LinuxArtifactTests(unittest.TestCase):
 
     def test_mismatched_source_version_or_changed_license_refused(self):
         with tempfile.TemporaryDirectory() as d:
-            root=Path(d);command=self.clean_fixture(root)
+            root=Path(d)/'skipstone';command=self.clean_fixture(root)
             with mock.patch.object(a,'run',side_effect=command):
                 with self.assertRaisesRegex(RuntimeError,'Embedded source version'):a.clean_source(root,'1.9.19-vds.1')
-            (root/'LICENSE.txt').write_bytes(b'not the source license')
+            (root/'LICENSE-VDS-AGPL.txt').write_bytes(b'not the source license')
             with self.assertRaisesRegex(RuntimeError,'unchanged AGPL'):a.metadata_files(root,self.source,self.version)
 class LinuxWorkflowInputTests(unittest.TestCase):
     def validate(self,source,version,event='workflow_dispatch',push_sha='',push_ref=''):
-        workflow=(Path(__file__).parents[2]/'.github/workflows/vds-linux-build.yml').read_text()
+        workflow=(Path(__file__).parents[3]/'.github/workflows/vds-linux-build.yml').read_text()
         script=workflow.split("          python3 - <<'PY'\n",1)[1].split('          PY',1)[0]
         with tempfile.TemporaryDirectory() as directory:
             output=Path(directory)/'output'
@@ -197,7 +202,7 @@ class LinuxWorkflowInputTests(unittest.TestCase):
         self.assertNotEqual(result.returncode,0)
         self.assertEqual(output,'')
     def test_workflow_push_trigger_has_exactly_the_owned_qa_branch(self):
-        workflow=(Path(__file__).parents[2]/'.github/workflows/vds-linux-build.yml').read_text()
+        workflow=(Path(__file__).parents[3]/'.github/workflows/vds-linux-build.yml').read_text()
         events=workflow.split('on:\n',1)[1].split('\npermissions:',1)[0]
         push=re.search(r'(?m)^  push:\n    branches:\n      - ([^\n]+)\n(?=  workflow_dispatch:)',events)
         self.assertIsNotNone(push)
@@ -205,7 +210,7 @@ class LinuxWorkflowInputTests(unittest.TestCase):
         self.assertNotIn('pull_request:',events)
         self.assertNotIn('tags:',events)
     def test_source_version_guard_never_stamps_a_mismatched_checkout(self):
-        workflow=(Path(__file__).parents[2]/'.github/workflows/vds-linux-build.yml').read_text()
+        workflow=(Path(__file__).parents[3]/'.github/workflows/vds-linux-build.yml').read_text()
         script=workflow.split("          python3 - <<'PY'\n")[2].split('          PY',1)[0]
         for version,expected in [('1.9.19-vds.1',1),('1.9.19-vds.2',0)]:
             with self.subTest(version=version),tempfile.TemporaryDirectory() as directory:

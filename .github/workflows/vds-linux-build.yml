@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       source_sha:
-        description: Exact published skipstone source commit (40 lowercase hex characters)
+        description: Exact published skip source commit (the compiler is its skipstone/ folder) (40 lowercase hex characters)
         required: true
         type: string
       version:
@@ -77,7 +77,7 @@ jobs:
     defaults:
       run:
         shell: bash
-        working-directory: source
+        working-directory: source/skipstone
     steps:
       - name: Checkout exact source and pinned submodules
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -195,7 +195,7 @@ jobs:
           merge-multiple: false
 
       - name: Combine only verified identical-source architecture receipts
-        working-directory: source
+        working-directory: source/skipstone
         shell: bash
         run: |
           set -euo pipefail
