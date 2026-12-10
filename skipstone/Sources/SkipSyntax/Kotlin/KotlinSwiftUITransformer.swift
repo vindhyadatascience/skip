@@ -75,6 +75,14 @@ final class KotlinSwiftUITransformer: KotlinTransformer {
         return classDeclaration
     }
 
+    /// If the given member belongs to a SwiftUI View, return its owning View.
+    static func viewForMember(_ declaration: KotlinStatement, codebaseInfo: CodebaseInfo.Context?) -> KotlinClassDeclaration? {
+        guard declaration is KotlinMemberDeclaration, let classDeclaration = declaration.parent as? KotlinClassDeclaration else {
+            return nil
+        }
+        return isSwiftUIType(named: "View", declaration: classDeclaration, type: classDeclaration.signature, codebaseInfo: codebaseInfo) ? classDeclaration : nil
+    }
+
     /// If the given function is the `body` of a `ViewModifier`, return the parent view modifier.
     static func viewModifierForBody(_ functionDeclaration: KotlinFunctionDeclaration, codebaseInfo: CodebaseInfo.Context?) -> KotlinClassDeclaration? {
         guard functionDeclaration.role == .member, functionDeclaration.name == "body", functionDeclaration.parameters.count == 1, functionDeclaration.parameters[0].externalLabel == "content", !functionDeclaration.isStatic, let classDeclaration = functionDeclaration.parent as? KotlinClassDeclaration else {
@@ -710,7 +718,16 @@ private final class TranslateVisitor {
                             updateTableColumnFunctionCallParameters(in: node)
                         }
                     } else {
-                        node.messages.append(.kotlinSwiftUITypeInference(node, source: translator.syntaxTree.source))
+                        // Name the argument labels the unmatched call used, so the site can be
+                        // identified and its argument list compared against the declaration's
+                        // order (a mismatch there is the usual cause — RNABrowser-fiea.28).
+                        let argumentLabels: [String]
+                        if let functionCall = node as? KotlinFunctionCall {
+                            argumentLabels = functionCall.arguments.compactMap { $0.label }
+                        } else {
+                            argumentLabels = []
+                        }
+                        node.messages.append(.kotlinSwiftUITypeInference(node, argumentLabels: argumentLabels, source: translator.syntaxTree.source))
                     }
                     return .skip
                 } else {

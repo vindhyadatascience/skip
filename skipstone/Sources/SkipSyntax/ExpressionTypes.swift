@@ -523,6 +523,7 @@ final class Closure: Expression {
     private(set) var parameters: [Parameter<Void>]
     private(set) var throwsType: TypeSignature
     private(set) var attributes: Attributes
+    private(set) var isSendable = false
     let isAsync: Bool
     let body: CodeBlock
     var apiFlags: APIFlags {
@@ -587,6 +588,9 @@ final class Closure: Expression {
     }
 
     override func inferTypes(context: TypeInferenceContext, expecting: TypeSignature) -> TypeInferenceContext {
+        // Function type merging retains explicit attributes, so preserve contextual
+        // Sendable separately for actor-inheritance boundaries.
+        isSendable = attributes.contains(.sendable) || expecting.additionalAttributes?.contains(.sendable) == true
         captureList.forEach { $0.1.value.inferTypes(context: context, expecting: .none) }
         let parameterSignatures: [TypeSignature.Parameter]
         if parameters.isEmpty {
@@ -858,6 +862,14 @@ final class FunctionCall: Expression, APICallExpression, MemberAccessExpression 
             isInit = match.1.declarationType == .initDeclaration
             apiMatch = match.1
             returnType = match.0.returnType.or(expecting)
+            // `T<X>(...)` has type `T<X>`. Matching against the declaration can map an enclosing
+            // generic `X` to its constraint (Any), e.g. `Gate<Request>()` inside `Session<Request>`
+            // with `Request: Equatable & Sendable`; keep the explicit specialization.
+            if isInit, name == nil, let baseType, explicitGenerics?.isEmpty == false,
+               baseType.generics.count == returnType.asOptional(false).generics.count,
+               baseType.withGenerics([]) == returnType.asOptional(false).withGenerics([]) {
+                returnType = returnType.isOptional ? baseType.asOptional(true) : baseType
+            }
             if isUnchainedOptional {
                 isCallOnOptional = true
             }
@@ -867,6 +879,16 @@ final class FunctionCall: Expression, APICallExpression, MemberAccessExpression 
                 functionExpression.apiMatch = match.1
             }
         } else {
+            returnType = expecting
+        }
+        // A failable initializer yields `T?`. Where the context requires a non-optional `T` (for
+        // example `return T(...)` from a function returning `T`), Swift would reject the code, but
+        // Skip-only sources rely on it, and upstream emitted a plain constructor call there whenever
+        // the initializer went unmatched. Treat it as the implicit force unwrap it stands for: the
+        // Kotlin constructor throws on failure, exactly as `T(...)!` is emitted. Optional contexts
+        // (`if let`, `??`, `T?` declarations, optional chaining) expect `T?` and are unaffected.
+        if isInit, returnType.isOptional, expecting != .none, !expecting.isOptional,
+           returnType.asOptional(false).asTypealiased(nil).withModuleName(nil) == expecting.asTypealiased(nil).withModuleName(nil) {
             returnType = expecting
         }
         return context
