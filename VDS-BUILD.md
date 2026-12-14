@@ -434,3 +434,14 @@ Built from `4ba520648769d1fae2bf11f99788b866128a4fe7` (`RNABrowser-nxx3.81`: emi
 | `skip-linux.zip` (aarch64 + cross-built x86_64, static musl) | `b12c46583cbe6e57b7c727bea0c8ee1c5f4e0124122fef8bdcf68cf4871185cd` |
 
 Checks: `SkipBuildTests` 67/67 PASS (including `TestModuleDependencyTests`), `vds_linux_artifact.py verify-macos` and `verify-linux --arches aarch64,x86_64` PASS.
+
+## 1.9.24-vds.3 release (2026-12-14)
+
+Built from `2b3a30be30f773967ef122c282ab1ff6861a0acd` (`RNABrowser-maes` Phase 2b: emit `@androidx.annotation.Keep` on companion objects only for reflective/bridged types and protocol companions, letting R8 shrink, inline, and obfuscate ordinary companions).
+
+| Asset | SHA-256 |
+|---|---|
+| `skip-macos.zip` (universal arm64 + x86_64) | `84e6435c3041f537dac9fed5a9f1d58d348f8dc2c01ceaaa51e3d3148dbf276f` |
+| `skip-linux.zip` (aarch64 + cross-built x86_64, static musl) | `6c856ba40776f0c48083ab58b77cdfb02d23aec1db1caf66999bc01ccb3690a0` |
+
+Checks: `SkipSyntaxTests` 1,052/1,052 PASS (including `KeepAnnotationNarrowingTests`), `SkipBuildTests` 67/67 PASS, `vds_linux_artifact.py verify-macos` and `verify-linux --arches aarch64,x86_64` PASS.
