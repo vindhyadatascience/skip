@@ -1291,6 +1291,9 @@ final class KotlinClassDeclaration: KotlinStatement {
         if let declaration = extras?.declaration {
             output.append(indentation).append(declaration)
         } else {
+            if hasProtocolCompanion {
+                addKeepAnnotation()
+            }
             attributes.append(to: output, indentation: indentation)
             annotations.appendLines(to: output, indentation: indentation)
             appendSuppressKotlin2Uninitialized(to: output, indentation: indentation)
@@ -1403,12 +1406,28 @@ final class KotlinClassDeclaration: KotlinStatement {
 
     /// Annotation for anything that must not be renamed by R8/Proguard.
     ///
-    /// This should be added to anything with statics (because `.companionObjectInstance` uses reflection to load the type by name),
-    /// or anything that needs to be loaded externally (e.g., from Swift via SkipBridge).
+    /// Added to classes whose companion may be reached via reflection (`DecodableCompanion`,
+    /// `EnvironmentKeyCompanion`, `PreferenceKeyCompanion`, `CaseIterableCompanion`, or any
+    /// protocol companion interface) or loaded externally (e.g., from Swift via SkipBridge).
+    /// Ordinary non-reflective companions are left unannotated so R8 can shrink, inline, and
+    /// obfuscate them (RNABrowser-maes Phase 2b).
     func addKeepAnnotation() {
         if !self.annotations.contains(Self.keepAnnotation) {
             self.annotations += [Self.keepAnnotation]
         }
+    }
+
+    private var hasProtocolCompanion: Bool {
+        companionInherits.contains {
+            if case .interface = $0 {
+                return true
+            }
+            return false
+        }
+    }
+
+    private var needsCompanionKeepAnnotation: Bool {
+        self.annotations.contains(Self.keepAnnotation) || hasProtocolCompanion
     }
 
     private func appendCompanion(to output: OutputGenerator, indentation: Indentation, type: KotlinCompanionType, staticMembers: [KotlinStatement], enumCases: [KotlinEnumCaseDeclaration]) {
@@ -1417,10 +1436,9 @@ final class KotlinClassDeclaration: KotlinStatement {
         }
         output.append("\n")
 
-        // add the keep annotation to any class that contains any statics due to the need to use reflection
-        addKeepAnnotation()
-        // also need to also add the annotation to the companion object instance itself
-        output.append(indentation).append(Self.keepAnnotation).append("\n")
+        if needsCompanionKeepAnnotation {
+            output.append(indentation).append(Self.keepAnnotation).append("\n")
+        }
 
         // Output companion object with all static members
         output.append(indentation).append("companion object")
