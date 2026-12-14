@@ -423,3 +423,14 @@ Checks:
 ## 1.9.24-vds.1 release (2026-12-07)
 
 GitHub release `1.9.24-vds.1` (prerelease until the GeneFox gate) holds the same two archives and checksums as rc.2; `Package.swift` points at it.
+
+## 1.9.24-vds.2 release (2026-12-13)
+
+Built from `4ba520648769d1fae2bf11f99788b866128a4fe7` (`RNABrowser-nxx3.81`: emit test-only target dependencies as `testImplementation` / `androidTestImplementation` instead of `api()`).
+
+| Asset | SHA-256 |
+|---|---|
+| `skip-macos.zip` (universal arm64 + x86_64) | `c2320f5d1bad0a8621ce1c1213b92a0c2ac69fde53c0e76a1212cbf37a9a74d0` |
+| `skip-linux.zip` (aarch64 + cross-built x86_64, static musl) | `b12c46583cbe6e57b7c727bea0c8ee1c5f4e0124122fef8bdcf68cf4871185cd` |
+
+Checks: `SkipBuildTests` 67/67 PASS (including `TestModuleDependencyTests`), `vds_linux_artifact.py verify-macos` and `verify-linux --arches aarch64,x86_64` PASS.
