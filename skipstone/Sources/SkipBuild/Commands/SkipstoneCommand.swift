@@ -54,6 +54,26 @@ struct SkipstoneCommand: BuildPluginOptionsCommand, StreamingCommand {
         })
     }
 
+    static func gradleProjectDependencyCommands(
+        primaryModuleName: String,
+        moduleNames: [String],
+        testOnlyModules: Set<String>
+    ) -> [String] {
+        var commands: [String] = []
+        for moduleName in moduleNames {
+            guard primaryModuleName != moduleName && primaryModuleName != moduleName + "Tests" else {
+                continue
+            }
+            if moduleName == "SkipUnit" || testOnlyModules.contains(moduleName) {
+                commands.append("testImplementation(project(\":\(moduleName)\"))")
+                commands.append("androidTestImplementation(project(\":\(moduleName)\"))")
+            } else {
+                commands.append("api(project(\":\(moduleName)\"))")
+            }
+        }
+        return commands
+    }
+
     static func packageRoot(containing projectFolder: AbsolutePath, fs: FileSystem) throws -> AbsolutePath {
         var folder = projectFolder
         while !fs.isFile(folder.appending(component: "Package.swift")) {
@@ -946,23 +966,11 @@ struct SkipstoneCommand: BuildPluginOptionsCommand, StreamingCommand {
 
             // finally, merge with a manually constructed SkipConfig that contains references to the modules this module depends on
             do {
-                var moduleDependencyBlocks: [GradleBlock.BlockOrCommand] = []
-
-                for (moduleName, _) in moduleNamePaths {
-                    // manually exclude our own module and tests names
-                    if isTestModule(moduleName) {
-                        if moduleName == "SkipUnit" {
-                            moduleDependencyBlocks += [
-                                .init("testImplementation(project(\":\(moduleName)\"))"),
-                                .init("androidTestImplementation(project(\":\(moduleName)\"))")
-                            ]
-                        } else {
-                            moduleDependencyBlocks += [
-                                .init("api(project(\":\(moduleName)\"))"),
-                            ]
-                        }
-                    }
-                }
+                let moduleDependencyBlocks: [GradleBlock.BlockOrCommand] = Self.gradleProjectDependencyCommands(
+                    primaryModuleName: primaryModuleName,
+                    moduleNames: moduleNamePaths.map(\.module),
+                    testOnlyModules: Set(skipstoneOptions.testModules)
+                ).map(GradleBlock.BlockOrCommand.init)
 
                 var localConfig = GradleBlock(contents: [.init(GradleBlock(block: "dependencies", contents: moduleDependencyBlocks))])
 
@@ -1503,6 +1511,9 @@ struct SkipstoneCommandOptions: ParsableArguments {
 
     @Option(name: [.long], help: ArgumentHelp("Folder for SkipBridge generated Swift files", valueName: "suffix"))
     var skipBridgeOutput: String? = nil
+
+    @Option(name: [.customLong("test-module")], help: ArgumentHelp("Test-only dependency module emitted as testImplementation/androidTestImplementation", valueName: "module"))
+    var testModules: [String] = []
 
     @Option(name: [.long], help: ArgumentHelp("Path for auto-generated test harness", valueName: "path"))
     var testHarnessOutput: String? = nil

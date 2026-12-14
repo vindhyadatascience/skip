@@ -194,6 +194,37 @@ struct SkipTranspile {
 
         let deps = dependencies(for: target.dependencies, in: package)
 
+        // For test targets (e.g. FoxCoreTests), compute the main peer module's own transitive
+        // dependencies so extra test-only library dependencies (which may themselves depend on
+        // the peer module) are passed as --test-module and emitted as testImplementation /
+        // androidTestImplementation instead of api().
+        var mainPeerDependencyNames: Set<String>? = nil
+        if isTest, let mainPeerDep = deps.first(where: { $0.target.name == kotlinModule }) {
+            var collected = Set<String>()
+            var peerVisited = Set<Target.ID>()
+            func collectPeerDeps(_ targetDependencies: [TargetDependency], in pkg: Package) {
+                for dep in targetDependencies {
+                    switch dep {
+                    case .product(let product):
+                        guard let productPackage = productIDPackages[product.id] else { continue }
+                        for t in product.targets {
+                            if skipRootTargetNames.contains(t.name) || !peerVisited.insert(t.id).inserted { continue }
+                            collected.insert(t.name)
+                            collectPeerDeps(t.dependencies, in: productPackage)
+                        }
+                    case .target(let t):
+                        if skipRootTargetNames.contains(t.name) || !peerVisited.insert(t.id).inserted { continue }
+                        collected.insert(t.name)
+                        collectPeerDeps(t.dependencies, in: pkg)
+                    @unknown default:
+                        break
+                    }
+                }
+            }
+            collectPeerDeps(mainPeerDep.target.dependencies, in: mainPeerDep.package)
+            mainPeerDependencyNames = collected
+        }
+
         var outputFiles: [Path] = [sourcehashOutputPath]
 
         // input files consist of the source files, as well as all the dependent module output source hash directory files, which will be modified whenever a transpiled module changes
@@ -218,6 +249,9 @@ struct SkipTranspile {
             }
 
             if let moduleLinkTarget = try addModuleLinkFlag(depTarget, packageID: dep.package.id) {
+                if let mainDeps = mainPeerDependencyNames, depTarget.name != kotlinModule, !mainDeps.contains(depTarget.name) {
+                    buildModuleArgs += ["--test-module", depTarget.name]
+                }
                 // adds an input file dependency on all the .skipcode.json files output from the dependent targets
                 // this should block the invocation of the transpiler plugin for this module
                 // until the dependent modules have all been transpiled and their skipcode JSON files emitted
