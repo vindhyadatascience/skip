@@ -479,3 +479,29 @@ applied (among them `dcd8cafc`, `38649f17`, `8601b53d`, `13c84237`, `55f99cf0`, 
 `0a5fcdf9`, `904ff0fe`, `9229783d`), and it predates vds.2/vds.3: against `vds/1.9.24` it deletes
 2365 lines of VDS compiler source (e.g. `KotlinStandardLibraryParity.swift`,
 `KotlinCollectionModifyTransformer.swift`). None of its resolutions were needed here.
+
+## 1.9.26-vds.0-rc.1 build and checks (2026-12-14)
+
+Built from `539ff14655053b0cca29423f7233e834c6f95e22` (skipVersion `1.9.26-vds.1`), Xcode 27.2 /
+Swift 6.4.2, published as the GitHub prerelease `1.9.26-vds.0-rc.1`; this commit points
+`Package.swift` at it.
+
+| Asset | SHA-256 | Built |
+| --- | --- | --- |
+| `skip-macos.zip` | `0fcc88c3afd92d21b608f1431fdcf50554f997d8afcbb5374fe7adab1fc1dfee` | universal arm64 + x86_64; `swift package clean` then `build_macos_plugin.sh` |
+| `skip-linux.zip` | `6be9ce274eb51c63419be016d754629dd76ecbf53ba1ff662c39bf412618d423` | static musl aarch64 + cross-built x86_64; `swift:6.4.2-noble` arm64 container, static SDK `swift-6.4.2-RELEASE_static-linux-0.1.0`, `USE_SWIFTLY=0 build_linux_plugin.sh --arch aarch64 --arch x86_64` |
+
+`Package.resolved` did not change. aarch64 ran `skip version` natively in the container; x86_64
+only under amd64 emulation. The downloaded assets pass `vds_linux_artifact.py verify-macos` and
+`verify-linux --arches aarch64,x86_64`.
+
+- Transpiler suite (`swift test --force-resolved-versions` in `skipstone/`): SkipSyntaxTests 1070
+  executed, 30 skipped, 0 failures; SkipBuildTests 71, 0 failures; SkipRunnerTests 2, 0 failures.
+- skip-lib `1.4.5-vds.3` (`216ece5`), once with the 1.9.24-vds.3 release and once with this
+  `skip-macos.zip` (`swift package edit skip`; skip-unit resolved upstream in both): build passed;
+  `swift test` passed identically (XCTest 8, JVM via XCSkipTests; Swift Testing 251 tests in 31
+  suites). All 80 generated `.kt` files (43 SkipLib, 35 SkipLibTests, 2 SkipUnit), compared by
+  relative path, are byte-identical between the two tools.
+- skip-foundation `1.5.0-vds.1` (`d7c6510`) with that skip-lib and this tool: build passed;
+  `swift test` exit 0, XCTest 1374 executed, 14 skipped, 0 failures; JUnit 75 suites, 1077 tests,
+  0 failed (483 skipped).
