@@ -505,3 +505,7 @@ only under amd64 emulation. The downloaded assets pass `vds_linux_artifact.py ve
 - skip-foundation `1.5.0-vds.1` (`d7c6510`) with that skip-lib and this tool: build passed;
   `swift test` exit 0, XCTest 1374 executed, 14 skipped, 0 failures; JUnit 75 suites, 1077 tests,
   0 failed (483 skipped).
+
+## 1.9.26-vds.1 release (2026-12-15)
+
+GitHub release `1.9.26-vds.1` (prerelease until the GeneFox gate) holds the same two archives and checksums as rc.1; `Package.swift` points at it.
