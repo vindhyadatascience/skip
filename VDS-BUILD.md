@@ -445,3 +445,37 @@ Built from `2b3a30be30f773967ef122c282ab1ff6861a0acd` (`RNABrowser-maes` Phase 2
 | `skip-linux.zip` (aarch64 + cross-built x86_64, static musl) | `6c856ba40776f0c48083ab58b77cdfb02d23aec1db1caf66999bc01ccb3690a0` |
 
 Checks: `SkipSyntaxTests` 1,052/1,052 PASS (including `KeepAnnotationNarrowingTests`), `SkipBuildTests` 67/67 PASS, `vds_linux_artifact.py verify-macos` and `verify-linux --arches aarch64,x86_64` PASS.
+
+# 1.9.26-vds.1: upstream 1.9.26 (RNABrowser-58ug round 2)
+
+`vds/1.9.26` starts at `vds/1.9.24` @ `4b230c1d` (1.9.24-vds.3) and merges upstream tag
+`1.9.26` (`b100e372`; 1.9.25 `d6c408c5` is its ancestor). Upstream 1.9.25 and 1.9.26 add
+`@MainActor` bridging fixes (#783), scoped Android SwiftUI compatibility imports (#784),
+compileSdk minor levels (#778, #804), calls through named or typealiased function-typed values
+(#793), and a warning when a sync main-actor function converts to an async type (#794).
+
+## Carried patches
+
+Every VDS patch of 1.9.24-vds.3 is carried (the table in the 1.9.24 port above, plus
+`44bd7cdb` failable init as plain constructor, `9229783d` Apache-2.0 relicensing, `4ba52064`
+test-only dependencies as `testImplementation` (vds.2), and `2b3a30be` narrowed
+`@androidx.annotation.Keep` (vds.3)). None is dropped: upstream 1.9.25/1.9.26 cover none of them.
+
+## Conflicts
+
+- `skipstone/Sources/SkipSyntax/CodebaseInfo.swift`: upstream (#793) now accepts a `"_"` label
+  for function-type parameters; VDS passes `isSingleGraphemeLiteral` to `compatibilityScore`.
+  Both kept.
+- `skipstone/Sources/SkipSyntax/TypeInferenceContext.swift`: upstream (#793) looks a local
+  function up through `asTypealiased(nil)` and builds the `APIMatch` itself; VDS (`dcd8cafc`)
+  uses `codebaseInfo.callableMatch(of:...)`. Kept upstream's lookup and the VDS body.
+- `Version.swift` (both): took upstream 1.9.26 in the merge; the stamp is its own commit.
+- `Package.swift`: kept the 1.9.24-vds.3 pin in the merge; re-pinned after the release.
+
+## PR #2 (`rebase/1.9.25`)
+
+Superseded. It is a bot cherry-pick of `vds/1.9.24` onto 1.9.25 with 23 of 51 patches not
+applied (among them `dcd8cafc`, `38649f17`, `8601b53d`, `13c84237`, `55f99cf0`, `543b205d`,
+`0a5fcdf9`, `904ff0fe`, `9229783d`), and it predates vds.2/vds.3: against `vds/1.9.24` it deletes
+2365 lines of VDS compiler source (e.g. `KotlinStandardLibraryParity.swift`,
+`KotlinCollectionModifyTransformer.swift`). None of its resolutions were needed here.
