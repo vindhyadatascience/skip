@@ -560,6 +560,15 @@ public final class CodebaseInfo {
             }
         }
 
+        /// Whether more than one function with the given name is declared in the given type, or at the top level if `declaringType` is `nil`.
+        ///
+        /// Function references are matched by name alone, so when this is true we can't be sure which overload a reference means.
+        func isOverloadedFunction(name: String, declaringType: TypeSignature?) -> Bool {
+            let declaringTypeName = declaringType?.asMetaType(false).name
+            let functions = global.lookup(name: name).filter { $0.declarationType == .functionDeclaration && $0.declaringType?.asMetaType(false).name == declaringTypeName }
+            return functions.count > 1
+        }
+
         /// Return API information for the given identifier.
         func matchIdentifier(name: String, moduleName: String? = nil) -> APIMatch? {
             let key = ContextMatchKey(name: name, moduleName: moduleName)
@@ -1162,7 +1171,8 @@ public final class CodebaseInfo {
                     // If there is no label, then either this parameter has to have no label, be a variadic continuation, or be a trailing closure.
                     // We don't give the extra point for a nil label on a function parameter to avoid advantaging trailing closures on nil-labeled
                     // params over other trailing closures
-                    if (isVariadicContinuation || (parameter.label == nil && !argument.value.isFirstTrailingClosure) || isSubscript), let score = argument.value.type.compatibilityScore(target: parameter.type, codebaseInfo: self, isLiteral: argument.value.isLiteral, isInterpolated: argument.value.isInterpolated, isSingleGraphemeLiteral: argument.value.isSingleGraphemeLiteral) {
+                    // Note: codebase info exported by older versions of Skip may use a "_" label for function type parameters
+                    if (isVariadicContinuation || ((parameter.label == nil || parameter.label == "_") && !argument.value.isFirstTrailingClosure) || isSubscript), let score = argument.value.type.compatibilityScore(target: parameter.type, codebaseInfo: self, isLiteral: argument.value.isLiteral, isInterpolated: argument.value.isInterpolated, isSingleGraphemeLiteral: argument.value.isSingleGraphemeLiteral) {
                         return (startIndex + index, 1.0 + score)
                     } else if argument.value.isFirstTrailingClosure, let score = argument.value.type.compatibilityScore(target: parameter.type, codebaseInfo: self, isLiteral: argument.value.isLiteral, isInterpolated: argument.value.isInterpolated, isSingleGraphemeLiteral: argument.value.isSingleGraphemeLiteral) {
                         if argumentIndex == arguments.count - 1 && startIndex + index < parameters.count - 1 && parameter.hasDefaultValue && parameters[(startIndex + index + 1)...].contains(where: { !$0.hasDefaultValue }) {
