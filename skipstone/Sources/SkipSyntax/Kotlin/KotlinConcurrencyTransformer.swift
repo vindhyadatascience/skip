@@ -98,7 +98,7 @@ final class KotlinConcurrencyTransformer: KotlinTransformer {
 
     private func updateTaskConstructor(functionCall: KotlinFunctionCall, closure: KotlinClosure, codebaseInfo: CodebaseInfo.Context?) {
         // The Task will launch a coroutine with the correct dispatcher based on the main actor argument we insert
-        let isMainActorClosure = closure.apiFlags?.options.contains(.mainActor) == true || (codebaseInfo != nil && isInMainActorContext(node: functionCall, codebaseInfo: codebaseInfo!))
+        let isMainActorClosure = closure.apiFlags?.options.contains(.mainActor) == true || (codebaseInfo != nil && isInMainActorContext(node: functionCall, codebaseInfo: codebaseInfo!, inferViewIsolation: true))
         if isMainActorClosure {
             closure.apiFlags?.options.insert(.mainActor)
             functionCall.arguments.insert(LabeledValue(label: "isMainActor", value: KotlinBooleanLiteral(literal: true)), at: 0)
@@ -111,7 +111,7 @@ final class KotlinConcurrencyTransformer: KotlinTransformer {
         guard let codebaseInfo else {
             return
         }
-        guard closure.apiFlags?.options.contains(.async) == true && closure.apiFlags?.options.contains(.mainActor) != true else {
+        guard closure.apiFlags?.options.contains(.async) == true && closure.apiFlags?.options.contains(.mainActor) != true && !closure.isSendable else {
             return
         }
 
@@ -156,7 +156,20 @@ final class KotlinConcurrencyTransformer: KotlinTransformer {
             return
         }
         guard let needsMainActorIsolation = mainActorTargeting.needsMainActorIsolation else {
-            mainActorTargeting.messages.append(.kotlinAsyncAwaitTypeInference(mainActorTargeting, source: source))
+            // An expression nested inside the awaited expression (an argument constructor, or
+            // an operand on the far side of an operator, as in
+            // `#expect(await fetch() == [String]())`) is not itself the API call the await
+            // dispatches: Skip matched (or at least tolerated) the awaited call, and this
+            // inner expression merely inherited `isInAwait` from it (KotlinAwait.setIsAsync
+            // marks every nested targeting node). Warning about it produced spurious
+            // diagnostics on correct code (RNABrowser-fiea.28: `pager:
+            // RecordingPager(..., failure: CancellationError())` warned about the
+            // `CancellationError()` argument while the awaited call matched and generated
+            // identical Kotlin to previous releases). Only the awaited expression itself
+            // reports that it could not be matched.
+            if isAwaitTargetExpression(mainActorTargeting) {
+                mainActorTargeting.messages.append(.kotlinAsyncAwaitTypeInference(mainActorTargeting, source: source))
+            }
             return
         }
         guard needsMainActorIsolation else {
@@ -164,25 +177,128 @@ final class KotlinConcurrencyTransformer: KotlinTransformer {
         }
 
         var mainActorTargeting = mainActorTargeting
+        // A synchronous @MainActor closure is invoked synchronously by a callee already on the
+        // main actor, so its body is in main-actor context by its type. It also becomes a plain
+        // (non-suspend) Kotlin lambda, which cannot dispatch itself with MainActor.run. Do not
+        // derive its isolation from the lexical walk: that walk stops at an enclosing
+        // nonisolated Sendable async closure (RNABrowser-ptt6), and wrapping the sync body in
+        // MainActor.run then fails Kotlin with "Suspension functions can only be called within
+        // coroutine body".
+        if let closure = mainActorTargeting as? KotlinClosure, closure.apiFlags?.options.contains(.async) != true {
+            mainActorTargeting.isInMainActorContext = true
+            return
+        }
         if isInMainActorContext(node: mainActorTargeting, codebaseInfo: codebaseInfo) {
             mainActorTargeting.isInMainActorContext = true
         }
     }
 
-    private func isInMainActorContext(node: KotlinSyntaxNode, codebaseInfo: CodebaseInfo.Context) -> Bool {
+    /// Whether the given node is the awaited expression itself — the root of its enclosing
+    /// `await`'s target or a call on that target's primary spine — rather than an argument or
+    /// operand evaluated inside it.
+    ///
+    /// `KotlinAwait.setIsAsync` marks every nested main-actor targeting node `isInAwait`, but
+    /// only the awaited call is the API whose actor Skip must determine. An argument
+    /// constructor (`await call(..., failure: CancellationError())`) or an operand on the
+    /// other side of an operator (`await loader.fetch() == [String]()`) is not dispatched on
+    /// its own, so it must not warn when it fails to match. Swift's `await` spans the whole
+    /// following expression, though, so for a compound target the awaited call is the target's
+    /// leftmost spine — the binary operator's left operand, a member access's base, a call's
+    /// callee — and a node there is still the awaited call and keeps its warning.
+    private func isAwaitTargetExpression(_ node: KotlinSyntaxNode) -> Bool {
+        var parent: KotlinSyntaxNode? = node.parent
+        var awaitNode: KotlinAwait?
+        while let contextNode = parent {
+            if let kotlinAwait = contextNode as? KotlinAwait {
+                awaitNode = kotlinAwait
+                break
+            }
+            parent = contextNode.parent
+        }
+        guard let awaitNode else {
+            // Not under an await in this tree (isInAwait may have been set before the node was
+            // relocated); keep the previous behavior for these.
+            return true
+        }
+        var current = awaitNode.target as KotlinSyntaxNode
+        var visited: Set<ObjectIdentifier> = []
+        while visited.insert(ObjectIdentifier(current)).inserted {
+            if current === node {
+                return true
+            }
+            // Transparent wrappers around the awaited expression
+            if let parenthesized = current as? KotlinParenthesized {
+                current = parenthesized.content
+            } else if let sref = current as? KotlinSRef {
+                current = sref.base
+            } else if let shared = current as? KotlinSharedExpressionPointer {
+                current = shared.shared
+            } else if let binaryOperator = current as? KotlinBinaryOperator {
+                current = binaryOperator.lhs
+            } else if let memberAccess = current as? KotlinMemberAccess {
+                guard let base = memberAccess.base else { break }
+                current = base
+            } else if let subscriptExpression = current as? KotlinSubscript {
+                current = subscriptExpression.base
+            } else if let functionCall = current as? KotlinFunctionCall {
+                current = functionCall.function
+            } else {
+                break
+            }
+        }
+        return false
+    }
+
+    private func isInMainActorContext(node: KotlinSyntaxNode, codebaseInfo: CodebaseInfo.Context, inferViewIsolation: Bool = false) -> Bool {
         // Traverse up from the given node to determine if it is in a main actor context
         var contextNode: KotlinSyntaxNode? = node
         repeat {
+            let childNode = contextNode
             contextNode = contextNode?.parent
             guard let contextNode else {
                 break
             }
             if let functionDeclaration = contextNode as? KotlinFunctionDeclaration {
-                return functionDeclaration.apiFlags.options.contains(.mainActor) || KotlinSwiftUITransformer.viewModifierForBody(functionDeclaration, codebaseInfo: codebaseInfo) != nil
+                // Synchronous members may inherit isolation from their type or protocol
+                // without carrying a MainActor attribute on the declaration itself.
+                // A nonisolated member is an explicit boundary, including inside a View.
+                guard !functionDeclaration.modifiers.isNonisolated else {
+                    return false
+                }
+                // SkipUI's compatibility metadata marks only body, while SwiftUI
+                // isolates the View type. Task creation must inherit that isolation
+                // from ordinary View methods too, without changing other call emission.
+                if inferViewIsolation, let view = KotlinSwiftUITransformer.viewForMember(functionDeclaration, codebaseInfo: codebaseInfo), !view.modifiers.isNonisolated {
+                    return true
+                }
+                return codebaseInfo.isMainActor(declaration: functionDeclaration) || KotlinSwiftUITransformer.viewModifierForBody(functionDeclaration, codebaseInfo: codebaseInfo) != nil
             } else if let variableDeclaration = contextNode as? KotlinVariableDeclaration {
-                return variableDeclaration.apiFlags.options.contains(.mainActor) || KotlinSwiftUITransformer.viewForBody(variableDeclaration, codebaseInfo: codebaseInfo) != nil
-            } else if let closure = contextNode as? KotlinClosure, closure.apiFlags?.options.contains(.async) == true {
-                return closure.apiFlags?.options.contains(.mainActor) == true
+                guard !variableDeclaration.modifiers.isNonisolated else {
+                    return false
+                }
+                if variableDeclaration.role == .local {
+                    // A let/var holding the Task is not a new isolation context.
+                    continue
+                }
+                // Stored-value initializers (including lazy ones) do not inherit
+                // their property's actor. Accessors and observers do, so distinguish
+                // the initializer expression from those bodies rather than the storage kind.
+                if variableDeclaration.role.isProperty && (variableDeclaration.value === childNode || variableDeclaration.constructionValue === childNode) {
+                    return false
+                }
+                if inferViewIsolation, let view = KotlinSwiftUITransformer.viewForMember(variableDeclaration, codebaseInfo: codebaseInfo), !view.modifiers.isNonisolated {
+                    return true
+                }
+                return codebaseInfo.isMainActor(declaration: variableDeclaration) || KotlinSwiftUITransformer.viewForBody(variableDeclaration, codebaseInfo: codebaseInfo) != nil
+            } else if let closure = contextNode as? KotlinClosure {
+                if closure.apiFlags?.options.contains(.mainActor) == true {
+                    return true
+                }
+                // Ordinary synchronous callbacks inherit the lexical context, but a
+                // nonisolated Sendable closure and a detached/other async closure do not.
+                if closure.isSendable || closure.apiFlags?.options.contains(.async) == true {
+                    return false
+                }
             }
         } while true
         return false
@@ -209,7 +325,8 @@ extension CodebaseInfo.Context {
         let arguments = declaration.parameters.map { LabeledValue(label: $0.externalLabel, value: ArgumentValue(type: $0.declaredType)) }
         let matches: [APIMatch]
         if let owningType = owningType(of: declaration) {
-            matches = matchFunction(name: declaration.name, inConstrained: owningType, arguments: arguments)
+            let name = declaration.type == .constructorDeclaration ? nil : declaration.name
+            matches = matchFunction(name: name, inConstrained: owningType, arguments: arguments)
         } else {
             matches = matchFunction(name: declaration.name, arguments: arguments)
         }
